@@ -1,0 +1,395 @@
+\documentclass[10pt,journal,letterpaper]{IEEEtran}
+\usepackage[T1]{fontenc}
+\usepackage{amsmath,amssymb,graphicx,booktabs,array,tabularx,multirow,xcolor,url,cite}
+\usepackage[hidelinks]{hyperref}
+\usepackage{float}
+\graphicspath{{figures/}}
+\setcounter{topnumber}{4}
+\setcounter{bottomnumber}{3}
+\setcounter{totalnumber}{6}
+\setcounter{dbltopnumber}{4}
+\renewcommand{\topfraction}{.94}
+\renewcommand{\bottomfraction}{.85}
+\renewcommand{\textfraction}{.06}
+\renewcommand{\floatpagefraction}{.82}
+\renewcommand{\dbltopfraction}{.94}
+\renewcommand{\dblfloatpagefraction}{.82}
+\setlength{\textfloatsep}{10pt plus 2pt minus 3pt}
+\setlength{\dbltextfloatsep}{10pt plus 2pt minus 3pt}
+\setlength{\floatsep}{8pt plus 2pt minus 2pt}
+\setlength{\dblfloatsep}{8pt plus 2pt minus 2pt}
+\definecolor{accessblue}{RGB}{0,88,135}
+\renewcommand{\arraystretch}{1.17}
+\newcommand{\fig}[3]{\begin{figure}[!t]\centering\includegraphics[width=\columnwidth]{#1}\caption{#2}\label{#3}\end{figure}}
+\newcommand{\widefig}[3]{\begin{figure*}[!t]\centering\includegraphics[width=.71\textwidth]{#1}\caption{#2}\label{#3}\end{figure*}}
+\newcommand{\pairfig}[4]{\begin{figure*}[!t]\centering\includegraphics[width=.45\textwidth]{#1}\hfill\includegraphics[width=.45\textwidth]{#2}\caption{#3}\label{#4}\end{figure*}}
+\input{tables}
+\begin{document}
+\raggedbottom
+\title{Subject-Independent 64-Channel EEG Motor Execution Decoding: Residual Graph Fusion Versus Temporal and Power-Based Models}
+\author{Asfar Hossain Sitab and Parmita Hossain Simia\thanks{The authors are with the Department of Computer Science and Engineering, East West University, Dhaka, Bangladesh (e-mail: ahsitab111@gmail.com; simiahossain31@gmail.com).}}
+\maketitle
+\begin{abstract}
+Reliable decoding of movement-related electroencephalography (EEG) in previously unseen individuals remains challenging because signal amplitude, spatial patterns and spectral dynamics vary considerably between participants. This study investigates binary left- versus right-fist motor execution using 4,548 trials from 108 participants in the 64-channel PhysioNet EEG Motor Movement/Imagery Database (EEGMMIDB). We develop a residual graph fusion network that warm-starts a temporal convolutional neural network (CNN), learns a correction through masked electrode-level graph attention and explicitly incorporates interhemispheric differences. Its probabilities are combined with a reference CNN and a handcrafted logistic regression model using development-selected weights. The expanded evaluation includes seven additional neural architectures and uses 91 development subjects in five participant-disjoint folds and a reserved set of 17 subjects (704 trials). The residual graph network achieves 67.54\% $\pm$ 1.25\% mean fold accuracy compared with 66.10\% $\pm$ 2.00\% for the reference CNN. The three-branch ensemble obtains 69.51\% pooled out-of-fold accuracy and 69.89\% reserved-subject accuracy (macro-F1 0.6982; area under the receiver operating characteristic curve 0.7495). Its observed improvement over the reference is 2.41 percentage points; a paired subject-cluster bootstrap gives a mean improvement of 2.44 points and a 95\% interval of [0.27, 4.68]. However, a shallow CNN with explicit log-power pooling achieves the highest measured development and holdout accuracy (74.61\% $\pm$ 1.77\% and 73.72\%, respectively). The results support residual graph information as complementary, while demonstrating the strength of power-sensitive inductive bias for this motor-execution task.
+\end{abstract}
+\begin{IEEEkeywords}
+Brain--computer interface, electroencephalography, EEGMMIDB, graph attention, log-power pooling, motor execution, residual learning, subject-independent classification.
+\end{IEEEkeywords}
+\section{Introduction}
+\IEEEPARstart{E}{lectroencephalography} (EEG) provides a non-invasive window into neural activity with high temporal resolution. It has been studied extensively in brain--computer interfaces (BCIs), particularly for assistive communication, motor rehabilitation and control of external devices. Movement-related changes in the sensorimotor rhythms, including event-related desynchronization and synchronization in the mu and beta ranges, provide a useful basis for decoding voluntary actions \cite{r1}. Yet these patterns are not uniform across individuals. Differences in anatomy, electrode contact, resting spectral characteristics, movement strategy and recording conditions can alter the observed EEG. A classifier that works for participants represented during training may consequently fail when applied to a new person.
+
+A common approach to decoding motor EEG is to learn temporal and spatial filters using convolutional neural networks (CNNs). EEGNet and the shallow and deep convolutional architectures developed for EEG provide strong reasons to treat CNNs as serious references rather than weak controls \cite{r2,r3}. A graph neural network (GNN) introduces a different inductive bias: it can represent scalp electrodes as nodes, with edges describing predefined relationships. Graph attention can then adapt the relative contributions of connected nodes to an individual trial. However, an electrode graph is not a direct measurement of brain connectivity, and more expressive relational machinery does not necessarily yield a more transferable classifier.
+
+This work began with a proposal to investigate spatio-temporal graph learning for motor imagery (MI) using a 64-electrode graph. The completed notebook evaluates a narrower and explicitly different task: discriminating executed left- and right-fist actions (motor execution, ME). The distinction is consequential. Imagery does not entail overt movement, while execution may contain sensory feedback and movement-related muscle activity. We therefore do not present the execution results as four-class imagery performance, or as evidence of clinical utility for people unable to move. Rather, we use a controlled two-class setting to examine which model representations generalize across participants.
+
+Earlier project experiments indicated that graph-dominant predictors were consistently weaker than a temporal CNN. This motivated a residual approach in which graph-derived information adjusts temporal logits instead of replacing them. A low-capacity handcrafted branch captures spectral, laterality and summary statistics independently of the deep representations. The revised experimental notebook goes further by adding seven neural models, including shallow log-power pooling, deep and multi-scale convolution, bidirectional recurrent attention, and standalone electrode GCN and GAT models. The expanded comparison changes the main finding: the shallow power model, not the proposed ensemble, is the strongest measured classifier.
+
+The questions are whether residual graph correction and three-view fusion improve the matched temporal reference and whether those gains persist against power-sensitive baselines.
+
+\subsection{Contributions}
+The contributions are fourfold. First, we describe a reproducible binary motor-execution pipeline with subject-disjoint partitions, duplicate screening, fixed signal preprocessing and training-only normalization. Second, we formulate a residual graph-attention model that preserves a temporal CNN backbone while incorporating geometry, homologous electrode pairs and engineered node features. Third, we provide an expanded, same-partition comparison of nine neural architectures and a three-branch ensemble, including parameter counts, learning dynamics and uncertainty. Fourth, we analyze the limits of the graph advantage: the ensemble improves the original reference but loses to a substantially smaller shallow power CNN. This finding is reported as a measured result, not treated as an obstacle to be concealed.
+
+\section{Related Work and Research Gap}
+\subsection{Convolutional and frequency-sensitive decoding}
+EEGNet demonstrated that temporal filtering, depthwise spatial filtering and separable convolution can be combined in a compact BCI model \cite{r2}. Schirrmeister et al. developed deep and shallow CNNs for EEG decoding and investigated their learned features \cite{r3}. The shallow design is particularly relevant to oscillatory motor signals: squaring a filtered representation and integrating it over time produces a feature related to band power. In contrast, a sequence of conventional nonlinearities and global temporal averaging may require the network to learn this statistic indirectly. The current study tests this distinction under a shared band-limited input protocol.
+
+Low-power adaptations of EEGNet further illustrate how channel count and model complexity affect practical design \cite{r4}. Mane et al. introduced a multi-view CNN with a variance layer \cite{r5}, emphasizing the value of statistics that capture the energy of learned signal components. Multi-scale representation learning \cite{r6} and EEG-Inception \cite{r7} use temporal receptive fields of different sizes. CNN--LSTM fusion \cite{r8}, joint spatial and temporal extraction \cite{r9}, multi-branch hybrids \cite{r10}, and recurrent classification frameworks \cite{r11} provide alternative ways to combine information distributed over the signal. These studies motivate the compact, shallow, deep, multi-scale and recurrent baselines in our evaluation; the implementations are inspired by these families, not exact reproductions of their published systems.
+
+\subsection{Attention and long-range temporal learning}
+Attention can select informative regions of a learned representation, but its effectiveness depends on the input and the evaluation protocol. Altuwaijri and Muhammad used attention in a multi-branch CNN \cite{r15}. LMDA-Net incorporated multidimensional attention with an emphasis on efficiency and interpretability \cite{r18}, while ATCNet combined attention with temporal convolution \cite{r19}. EEG Conformer and local--global convolutional transformers use convolutional front ends with sequence-level attention \cite{r17,r20}. SincMSNet introduces frequency-selective filtering \cite{r21}; ETCNet, TCANet and TFANet further investigate channel and temporal attention \cite{r22,r25,r26}. The common motivation is to preserve discriminative structure without requiring every channel or time point to contribute equally.
+
+More recent work extends these ideas to participant-independent decoding. Qamar and Abibullaev propose a compact convolutional Swin transformer that uses hierarchical window-based attention for multi-scale features \cite{qamar}. Their work demonstrates an alternative way to model local and global dependencies. It does not establish that such attention is necessary for our particular binary execution setting; a carefully tuned shallow representation remains a meaningful comparator.
+
+\subsection{Graph and geometric EEG models}
+EEG\_GENet embeds graph information into a convolutional framework and considers electrode-position and correlation-based graphs \cite{r12}. Multi-feature graph fusion for spinal cord injury EEG \cite{r13} and forward--forward graph convolution for motor imagery \cite{r23} illustrate the diversity of relational architectures. Tensor-CSPNet and Graph-CSPNet preserve the geometry of covariance representations on symmetric positive definite manifolds \cite{r16,r24}; their graph nodes are not necessarily individual electrodes, and their mathematical structure differs from an electrode-level attention network. Dynamic graph and spectral interaction models such as DSSICNN \cite{r27} and the recent DST-GNN \cite{zeng} explore trial-dependent or learned interactions rather than relying solely on fixed graph aggregation.
+
+Our primary architectural inspiration, AGTCNet \cite{lim}, combines channel-wise temporal convolution, graph convolutional attention, adaptive global pooling, temporal convolution and context enhancement. It uses scalp electrode positions as structural priors while learning spatio-temporal features. Its reported PhysioNet binary subject-independent imagery moving-average accuracy of 85.22\% is not a matched baseline for the present study: the task, epoching, subject inclusion, model and evaluation procedure differ. The four-class result (64.14\%) likewise answers a different question. We cite the model as motivation, not as a directly comparable score. Our design differs by retaining a separately trained temporal classifier and introducing the graph at the logit-correction stage; it also evaluates an independent power-sensitive CNN against the proposed fusion.
+
+\subsection{Generalization and protocol sensitivity}
+Subject variability has motivated transfer-learning strategies such as subject-transfer neural networks \cite{r14}. Domain-aware adaptation from execution to imagery has also been investigated \cite{r28}. These methods address important but distinct deployment scenarios. When labels from a target user are used for adaptation, the evaluation is no longer equivalent to testing a fixed classifier on an entirely unseen person. Likewise, a trial-level random partition may allow a model to exploit subject-specific signatures. In the present study, a subject is assigned to exactly one side of each train--validation or development--holdout partition.
+
+\begin{table*}[!t]
+\caption{Representative literature and its relationship to the present experiment. No accuracy is transferred between unmatched protocols.}
+\label{tab:lit}\centering\small
+\begin{tabularx}{\textwidth}{p{.19\textwidth}p{.29\textwidth}X}
+\toprule Study & Representation or methodological idea & Relevance and distinction \\
+\midrule
+EEGNet \cite{r2}; deep/shallow CNNs \cite{r3} & Temporal--spatial filtering; shallow power-sensitive processing & Motivates strong compact and shallow baselines; our implementations are family-inspired. \\
+Mane et al. \cite{r5}; Ko et al. \cite{r6} & Variance layer; multi-scale features & Tests whether explicit power and temporal scales help beyond generic convolution. \\
+EEG\_GENet \cite{r12} & Feature-level electrode graph embedding & Motivates geometric graphs; residual correction is used here rather than graph embedding alone. \\
+Tensor-CSPNet / Graph-CSPNet \cite{r16,r24} & Geometry of covariance and time--frequency representations & Alternative structured representation; not equivalent to our 64 electrode nodes. \\
+EEG Conformer / ATCNet \cite{r17,r19} & Convolution with attention and temporal context & Motivates sequence modeling; no claim that our BiLSTM replicates these models. \\
+F-FGCN \cite{r23}; DSSICNN \cite{r27} & Graph convolution and dynamic spectral attention & Shows importance of graph definition and validation; current graph is fixed by montage. \\
+AGTCNet \cite{lim} & Attentive graph-temporal network, anatomical prior & Architectural inspiration, not rerun; imagery and execution scores are not equivalent. \\
+Qamar and Abibullaev \cite{qamar}; Zeng and Liu \cite{zeng} & Multi-scale Swin attention; dynamic spatio-temporal graph & Recent alternatives; future matched benchmarking rather than cross-paper ranking. \\
+Sun et al. \cite{r14}; Wang et al. \cite{r28} & Subject transfer and execution-to-imagery adaptation & Motivates explicit definition of target-subject access and task domain. \\
+\bottomrule
+\end{tabularx}
+\end{table*}
+
+\subsection{Research gap and study questions}
+The concrete gap examined here is whether explicit graph information adds predictive value beyond cross-channel temporal filtering and whether it competes with log-power pooling under identical participant partitions. Four-class imagery and functional/hybrid graph controls from the original proposal remain future work.
+
+\section{Dataset and Preprocessing}
+\subsection{Data source and task definition}
+The EEG Motor Movement/Imagery Database (EEGMMIDB) is a public resource distributed by PhysioNet \cite{r29,r31}. The acquisition was carried out with BCI2000 \cite{r30}; the original resource contains 109 volunteers, 64 scalp electrodes and recordings at a nominal sampling frequency of 160 Hz. The motor execution recordings used here are runs 3, 7 and 11. In these runs the T1 annotation denotes left-fist execution and T2 denotes right-fist execution. T0 rest periods are not used as a third class. Subjects 1--109 were requested; the executed notebook reports 108 retained participants. The displayed outputs do not identify the absent subject or provide a complete rejection log, so neither an exclusion reason nor the number of discarded epochs is asserted here.
+
+The analyzed input is a trial matrix $X_i\in\mathbb{R}^{64\times400}$ with a class label $y_i\in\{0,1\}$, where 0 and 1 denote left and right execution, respectively, and a participant identifier $g_i$. The signal and node-feature tensors contain 4,548 observations with 2,276 left-fist and 2,272 right-fist trials. The near-balanced aggregate class distribution reduces the likelihood that accuracy alone is dominated by a majority class, although subject-specific class imbalance remains possible.
+
+\begin{table}[!t]\caption{Latest data audit and preprocessing specification.}\label{tab:data}\centering\small
+\begin{tabularx}{\columnwidth}{lX}\toprule
+Item & Implemented value \\\midrule
+Dataset & PhysioNet EEGMMIDB v1.0.0 \\
+Requested subjects / retained & 109 / 108 \\
+Execution runs & 3, 7, 11 \\
+Channels / sampling & 64 / 100 Hz (resampled) \\
+Full epoch & $[-1,4)$ s relative to annotation \\
+Model interval & $[0,4)$ s; 400 samples \\
+Filter / reference & 8--30 Hz IIR / common average \\
+Artifact criterion & Peak-to-peak $>350\,\mu$V or nonfinite \\
+Signal tensor & $4548\times64\times400$ \\
+Node tensor & $4548\times64\times10$ \\
+Left / right & 2276 / 2272 \\
+Nonfinite signal / node values & 0 / 0 \\
+Exact duplicate trials & 0 \\
+Development & 91 subjects; 3844 trials \\
+Reserved holdout & 17 subjects; 704 trials \\
+\bottomrule\end{tabularx}\end{table}
+
+\subsection{Signal preprocessing}
+The executed pipeline rebuilds its dataset from EDF recordings, as indicated by the saved notebook log. EEG channels are selected, renamed to the standard 10--05 montage naming convention where available, and reordered consistently. The recording is common-average referenced and band-pass filtered between 8 and 30 Hz using an infinite impulse response (IIR) filter. A five-second epoch from $-1$ to $4$ s is extracted around each relevant annotation, converted to microvolts and demeaned over the full epoch. Epochs falling outside the recording bounds, containing nonfinite values or exceeding 350 $\mu$V peak-to-peak in any channel are rejected. Fourier resampling converts each full epoch to 500 samples at 100 Hz, then the post-cue four-second segment is selected. The pre-cue interval is therefore involved in epoch demeaning and resampling but is not provided to the classifier as a separate baseline feature.
+
+The passband emphasizes sensorimotor rhythms, but does not eliminate artifacts. Filtering occurs before epoch extraction and is offline. SHA-1 screening of contiguous float32 arrays found zero exact duplicates; near-duplicates were not assessed.
+
+\subsection{Per-channel spectral and temporal features}
+For each trial and each channel, ten descriptors are extracted from the four-second signal. Let $x_c[t]$ be the sampled signal and $P_c[k]=|\operatorname{rFFT}(x_c)[k]|^2$. For frequency interval $[a,b)$, the log-relative band power is
+\begin{equation}
+ f_{c,[a,b)}=\log_{10}\!\left(\frac{\sum_{a\le f_k<b}P_c[k]}{\sum_{8\le f_k\le30}P_c[k]+\epsilon}+\epsilon\right),
+ \label{eq:band}
+\end{equation}
+where $\epsilon=10^{-8}$. Five bands are used: 8--12, 12--16, 16--20, 20--24 and 24--30 Hz. The remaining features describe variability and temporal behavior: log variance, log root mean square (RMS), log mean absolute first difference (line length), zero-crossing rate and Hjorth mobility. Specifically,
+\begin{align}
+ \mathrm{RMS}(x)&=\sqrt{T^{-1}\sum_t x[t]^2+\epsilon},\\
+ \mathrm{LL}(x)&=(T-1)^{-1}\sum_{t=1}^{T-1}|x[t+1]-x[t]|,\\
+ \mathrm{Mob}(x)&=\sqrt{\frac{\operatorname{Var}(\Delta x)+\epsilon}{\operatorname{Var}(x)+\epsilon}}.
+\end{align}
+The notebook applies base-10 logarithms to variance, RMS and line length with stabilizing constants. Zero-crossing rate is the fraction of adjacent samples whose signs differ. These descriptors allow the graph branch to reason over low-dimensional trial summaries while the temporal CNN retains the original waveform. The two representations are complementary but not independent because both originate from the same signal.
+
+\subsection{Handcrafted feature construction}
+The logistic-regression input combines the flattened 64-by-10 node features (640 values), signed differences for 13 homologous electrode pairs (130 values), and four sets of 10 summary values (40 values). These summaries are the mean and standard deviation across all electrodes and across the 21 motor-region electrodes with FC, C or CP prefixes. Thus the total feature length is 810. The homologous pairs include FC5/FC6, FC3/FC4, FC1/FC2, C5/C6, C3/C4, C1/C2, CP5/CP6, CP3/CP4, CP1/CP2, F3/F4, F7/F8, P3/P4 and P7/P8. The motor subset is used for summary features; the neural architectures evaluated here retain all 64 channels.
+
+Within each training partition, the handcrafted pipeline fits a median imputer, a standard scaler and an ANOVA F-statistic selector retaining 128 features. It then fits class-balanced logistic regression with regularization parameter $C=7.8$, the liblinear solver and at most 4,000 iterations. This is a regularized linear classifier, not a graph model. Its feature selection and normalization are fit within each GroupKFold training subset for OOF inference and on all development subjects for final inference.
+
+\section{Proposed Architecture and Comparative Models}
+\subsection{Electrode graph}
+The graph contains one node per channel. Electrode coordinates are taken from MNE's standard\_1005 montage. For each node $i$, its six closest neighbors by Euclidean distance are selected; the directed neighbor lists are symmetrized. The distance-derived edge weight is
+\begin{equation}
+ w_{ij}=\exp\left(-\frac{\|\mathbf{r}_i-\mathbf{r}_j\|_2^2}{2\sigma^2}\right),
+\end{equation}
+where $\sigma$ is the median positive distance in the selected neighbor lists. Homologous left--right links and self-loops are assigned unit weight. The resulting graph has 64 nodes, 234 undirected non-self edges and no fallback electrode coordinates. Its mean non-self degree is $2(234)/64=7.3125$, and its non-self density is $234/2016\approx11.61\%$. The topology is fixed by the montage and does not depend on the validation or holdout signals. This is an anatomical proximity graph with homologous links, not a graph derived from Pearson correlation, coherence, phase locking or effective connectivity.
+\fig{c13_1.png}{Electrode graph used in the latest notebook. Nodes are scalp channel positions projected into two dimensions; lines represent fixed geometry or homologous links. The underlying distance computation uses three-dimensional standard montage coordinates.}{fig:graph}
+
+\subsection{Reference temporal CNN}
+The reference model is a one-dimensional CNN operating on $X_i$. Its first convolution maps 64 channels to 96 filters with kernel length 15, followed by batch normalization, GELU activation and max pooling by two. The second convolution maps 96 to 128 filters with kernel length nine and four groups, followed by the same normalization and pooling. The third maps 128 to 160 filters with kernel length seven and four groups, then global average pooling produces a 160-dimensional embedding $\mathbf{t}$. A dropout--linear--GELU--dropout--linear head maps this embedding to two logits $\mathbf{z}_t$. The reference has 166,850 trainable parameters. Its first convolution jointly mixes EEG channels and time, so the model is not spatially blind even though it does not explicitly encode the electrode graph.
+
+\subsection{Masked graph attention and laterality}
+For the proposed network, each node's ten features are encoded through linear layers with normalization and GELU into a 96-dimensional vector. Two pre-normalized graph attention blocks, each with four heads, update the node embeddings. For head $h$, let $Q_h$, $K_h$ and $V_h$ be linear projections of the normalized node representations and $d_h=96/4=24$. The score between nodes $i$ and $j$ is
+\begin{equation}
+ s^{(h)}_{ij}=\begin{cases}
+ \frac{\mathbf q_i^{(h)}\cdot\mathbf k_j^{(h)}}{\sqrt{d_h}}+\log w_{ij}, & w_{ij}>0,\\
+ -10^4, & w_{ij}=0.
+ \end{cases}
+\end{equation}
+Attention is normalized along the neighbor dimension:
+\begin{equation}
+ a^{(h)}_{ij}=\frac{\exp(s^{(h)}_{ij})}{\sum_k\exp(s^{(h)}_{ik})},\quad
+ \mathbf m_i^{(h)}=\sum_j a^{(h)}_{ij}\mathbf v_j^{(h)}.
+\end{equation}
+Heads are concatenated and projected. Each graph block includes a residual connection around attention and a two-layer feed-forward network with GELU and dropout. Although attention coefficients vary across trials, the allowed graph edges are fixed. The implementation computes dense masked attention, so graph sparsity should not be interpreted as a measured runtime reduction.
+
+A learned scalar pooling gate $\ell_i$ produces node weights $\pi_i=\exp(\ell_i)/\sum_j\exp(\ell_j)$ and an aggregate graph representation $\mathbf{g}=\sum_i\pi_i\mathbf{h}_i$. To encode lateralized information, signed and absolute mean differences between embeddings of the $P=13$ homologous pairs are formed:
+\begin{align}
+ \mathbf{d}_s &= P^{-1}\sum_{(l,r)}(\mathbf{h}_l-\mathbf{h}_r),\\
+ \mathbf{d}_a &= P^{-1}\sum_{(l,r)}|\mathbf{h}_l-\mathbf{h}_r|.
+\end{align}
+The signed vector preserves left--right direction, while the absolute vector describes the magnitude of asymmetry independent of sign. The correction head concatenates these summaries and the temporal embedding into a $96\times3+160=448$ dimensional vector. A multilayer perceptron (448--192--64--2) with layer normalization, GELU and dropout produces correction logits $\mathbf{z}_g$.
+
+\subsection{Residual logit correction and fusion}
+The proposed residual network starts from the separately trained reference backbone and classifier. Its final logits are
+\begin{equation}
+ \mathbf z=\mathbf z_t+\alpha\,\mathbf z_g,\label{eq:resid}
+\end{equation}
+where the scalar $\alpha$ is initialized to 0.10 and learned during training. The temporal branch is frozen for the first three epochs of the selected configuration, then optimized at a lower learning rate. The scale is not mathematically bounded, so it is a learnable gain rather than a guarantee of a small correction. A supplementary temporal loss encourages the backbone to retain its original discriminative ability. The resulting model contains 425,766 trainable parameters, about 2.55 times the reference count.
+\widefig{c15_1.png}{Residual graph fusion architecture extracted from the executed notebook. The temporal path supplies baseline logits; electrode features pass through masked graph attention, pooling and laterality aggregation to supply a correction. The correction is scaled and added before softmax.}{fig:arch}
+
+The final ensemble is distinct from this standalone residual graph network. Given positive-class probabilities $p_G$ from the residual network, $p_R$ from the reference CNN and $p_H$ from handcrafted logistic regression, the ensemble predicts
+\begin{equation}
+ p_F=0.40p_G+0.06p_R+0.54p_H.\label{eq:fusion}
+\end{equation}
+A right-fist class is predicted if $p_F\ge0.52$ and a left-fist class otherwise. All coefficients and the decision threshold are selected using development OOF outputs before the final holdout block in the supplied notebook. The graph branch is required to contribute at least 25\% in the grid search. The final weight of 0.40 demonstrates that the selected combination retains graph-related information, not that graph-specific effects account for 40\% of predictive performance: the residual model itself includes a temporal path, and probabilities are correlated.
+
+\subsection{Seven added neural baselines}
+The expanded notebook includes seven additional models implemented using the same 64-channel epochs. They are not claimed to reproduce published benchmark architectures exactly. The compact EEG CNN applies a 31-sample temporal filter, depthwise full-channel spatial filtering, depthwise temporal and pointwise convolution, pooling and a two-logit head. Its 5,426 parameters make it the smallest neural baseline. The shallow power CNN applies 32 temporal filters of length 25 and 32 full-channel spatial filters, followed by batch normalization, squaring and eight-bin adaptive average pooling. Taking a natural logarithm after clipping to $10^{-6}$ provides a compressed power statistic. If $u_{k,t}$ is a filtered feature and $B_b$ a temporal pooling bin, this is approximately
+\begin{equation}
+ q_{k,b}=\log\left[\max\left(\frac{1}{|B_b|}\sum_{t\in B_b}u_{k,t}^2,10^{-6}\right)\right].
+\label{eq:power}
+\end{equation}
+The 32-by-8 pooled features are flattened and classified linearly with dropout. This architecture is not purely spectral: the learned spatial mixing and eight temporal bins also retain some spatial and time-dependent structure. Its compact 66,914 parameters offer a strong comparison to the more complex graph network.
+
+The deep temporal CNN uses four blocks (32, 64, 128 and 192 filters; kernel length seven), ELU, batch normalization, max pooling and dropout, followed by global average pooling. The multi-scale CNN uses three parallel temporal kernels (7, 15 and 31 samples) with 32 filters each, concatenates their feature maps and applies a subsequent 128-filter convolution. The bidirectional LSTM uses two recurrent layers with 64 hidden units in each direction. A learned attention gate pools the 128-dimensional recurrent outputs over 400 time steps.
+
+The electrode GCN and GAT provide standalone graph controls. Both encode the ten node features into 64-dimensional vectors and add trainable electrode identity embeddings. The GCN uses two residual layers with symmetric degree-normalized binary adjacency $\widetilde D^{-1/2}\widetilde A\widetilde D^{-1/2}$. The GAT uses two four-head masked attention blocks with log edge weights. Both flatten all node embeddings before a two-class linear head. Neither receives the raw waveform as a temporal CNN input. Consequently, their comparisons with the proposed residual model evaluate architectural families, not an isolated causal graph-topology ablation.
+
+\begin{table*}[!t]\caption{Model families and trainable parameter counts from notebook smoke-test outputs. The ensemble has no single neural parameter count; it combines two separately trained deep models and a linear pipeline.}\label{tab:models}\centering\small
+\begin{tabularx}{\textwidth}{lXrr}\toprule Model & Main representation & Parameters & Final epochs \\\midrule
+Reference 1D-CNN & Temporal convolutions with implicit cross-channel mixing & 166,850 & 11 \\
+Residual Graph Fusion & Temporal CNN + masked graph attention + laterality correction & 425,766 & 9 \\
+Compact EEG CNN & Depthwise spatial and separable temporal convolution & 5,426 & 22 \\
+Shallow Power CNN & Learned temporal/spatial filters, square, log-power pooling & 66,914 & 30 \\
+Deep Temporal CNN & Four temporal convolution/pooling blocks & 259,266 & 19 \\
+Multi-scale CNN & Parallel kernels and global pooling & 195,138 & 18 \\
+BiLSTM Attention & Two bidirectional recurrent layers and attention pooling & 166,275 & 30 \\
+Electrode GCN & Fixed normalized adjacency, node features and identity & 21,314 & 11 \\
+Electrode GAT & Masked attention, node features and identity & 79,554 & 14 \\
+Handcrafted LR & 810 features, 128 selected, regularized logistic regression & -- & -- \\
+GNN Fusion Ensemble & Development-selected blend of residual, reference and LR & -- & -- \\
+\bottomrule\end{tabularx}\end{table*}
+
+\section{Experimental Protocol}
+\subsection{Participant grouping and development structure}
+The notebook first reserves 15\% of unique participants using GroupShuffleSplit with random seed 20260819. This produces 91 development participants (3,844 trials) and 17 reserved participants (704 trials). The group intersection is explicitly checked. Development contains 1,918 left and 1,926 right trials, obtained by subtracting holdout supports from the full dataset counts. The holdout contains 358 left and 346 right trials. GroupKFold then partitions the development data into five subject-disjoint outer folds (Table~\ref{tab:folds}). These outer-fold trial counts describe the candidate training partition before a further split is used for model fitting and early stopping.
+
+\begin{table}[!t]\caption{Five outer development folds. Participant overlap is zero in every fold.}\label{tab:folds}\centering\small
+\begin{tabular}{rrrrrr}\toprule Fold & Train trials & Val. trials & Train subj. & Val. subj. \\\midrule
+1&3078&766&73&18\\2&3077&767&73&18\\3&3068&776&72&19\\4&3076&768&73&18\\5&3077&767&73&18\\\bottomrule\end{tabular}\end{table}
+
+Architecture tuning uses a separate 18\% subject-grouped split within development (seed 2043). The reference uses one specified configuration, and the proposed graph model and each additional architecture are evaluated with three configurations. The proposed configuration is selected by the displayed development tuning table. For five-fold evaluation, a 15\% grouped inner split of the outer-training participants determines the checkpoint; the outer validation participants are not used in gradient updates or checkpoint selection within that fold. The tuning partition, however, was drawn from the whole development set before outer cross-validation, so some outer validation subjects can have influenced architecture-level configuration selection. The development procedure is therefore not fully nested cross-validation. We regard OOF results as development evidence, not an unbiased final estimate of model selection performance.
+
+\subsection{Normalization and augmentation}
+For the signal, mean and standard deviation are computed per channel over training trials and all time points. Each of the ten node features is standardized using training trials and all nodes. Standard deviations are floored at $10^{-3}$ for numerical stability. The fitted quantities are reused on inner validation, outer validation and the reserved test set without fitting to those partitions. The handcrafted pipeline uses its own training-only scaler and feature selector. Graph construction is independent of participant signals; there is no learned population correlation graph to leak validation information.
+
+Deep models are trained with the same stochastic augmentation code. With independent probabilities, the waveform may be multiplied by a uniform gain in [0.94, 1.06], perturbed with Gaussian noise (standard deviation 0.012 in normalized units), shifted by up to five samples with zero padding rather than wraparound, masked for 5--15 contiguous time samples, or subjected to one to three dropped channels. Channel dropout is mirrored into the node feature matrix; independent Gaussian noise of standard deviation 0.02 may also be applied to node features. The node statistics are not recomputed after every waveform perturbation, which is a limitation of the current two-view augmentation. Augmentation is disabled during validation and holdout inference.
+
+\subsection{Optimization and tuning}
+The deep models use AdamW, weighted cross-entropy, label smoothing, gradient clipping at norm 3 and a cosine OneCycleLR schedule. Class weights are inversely proportional to training class counts. The selected graph model uses 96 hidden dimensions, four heads, dropout 0.25, maximum graph learning rate $8\times10^{-4}$, temporal learning rate factor 0.30, weight decay $3\times10^{-4}$, smoothing 0.03, temporal auxiliary weight 0.12, three frozen epochs, batch size 64, maximum 40 epochs and patience 10. The reference uses dropout 0.20, maximum learning rate $8\times10^{-4}$, the same decay and smoothing, maximum 35 epochs and patience 10. For the seven additional models the search compares learning rates $4\times10^{-4}$, $8\times10^{-4}$ and $1.2\times10^{-3}$, with dropout 0.30, smoothing 0.03, batch size 64, maximum 42 epochs and patience 11. The executed output records the epoch budgets but not each selected additional-model learning rate; the notebook exports these configurations when rerun.
+
+Let $\mathcal L_{\mathrm{CE}}$ denote weighted smoothed cross-entropy. The residual objective is
+\begin{equation}
+ \mathcal L=\mathcal L_{\mathrm{CE}}(\mathbf z,y)+0.12\mathcal L_{\mathrm{CE}}(\mathbf z_t,y).
+\end{equation}
+Checkpoint selection in the training function uses validation accuracy plus 0.20 times macro-F1, with a minimum improvement of $10^{-4}$. The optimizer still updates the graph correction during the frozen temporal phase. After all five folds, the final epoch count is the integer median of each architecture's selected best epochs (Table~\ref{tab:models}). Final training on all development trials uses these fixed budgets, a fresh training-only normalization fit and no reserved-subject labels. The reference is fit before the residual model, and the latter loads the final reference weights.
+
+\subsection{Ensemble search and performance measures}
+The fusion grid considers 12 graph weights from 0.25 to 0.80, 11 allocations of the remaining weight between the reference and handcrafted classifier, and 17 thresholds between 0.42 and 0.58. This gives 2,244 evaluated combinations, including ties or equivalent choices. The ranking score is
+\begin{equation}
+ S=\mathrm{Acc}+0.15F_{1,\mathrm{macro}}+0.02\mathrm{AUC}.
+\end{equation}
+The development-selected solution is given by Eq.~\eqref{eq:fusion}. Searching on pooled OOF labels means the reported ensemble development score is also a selection score, rather than an independently validated ensemble estimate. No ensemble weight is tuned using the reserved labels within the latest notebook sequence.
+
+Accuracy is the fraction of correct predictions. Balanced accuracy is the arithmetic mean of the two class recalls. For each class $k$, precision $P_k$, recall $R_k$ and F1 are computed from its one-versus-rest confusion counts; macro-F1 is $\tfrac12\sum_{k=0}^1 2P_kR_k/(P_k+R_k)$ with zero-denominator cases assigned zero. Macro-precision and macro-recall give equal weight to both classes. ROC-AUC measures the probability ranking for the right-fist positive class and is threshold independent. Precision--recall curves use the same positive class. Fold statistics are reported as arithmetic mean and sample standard deviation across five outer folds. Pooled OOF metrics are calculated from the concatenated trial predictions; especially for F1 and AUC, they need not equal the fold mean.
+
+\subsection{Uncertainty and analysis conventions}
+For the final reference--fusion comparison, the notebook resamples 17 subject IDs with replacement 4,000 times, retaining all trials of each sampled subject on each draw. For resample $b$, $\Delta_b$ is trial-weighted fusion accuracy minus reference accuracy on the identical sampled trial multiset. The 2.5th and 97.5th percentiles estimate a paired cluster-bootstrap interval. This design recognizes within-subject dependence, unlike a bootstrap that samples individual trials as independent observations. The observed accuracy difference and the bootstrap mean are related but are not identical. The interval is conditional on the trained models and selected cohort; it does not measure variability across training seeds, model selection, or new recording sites.
+
+\section{Development History and Current Tuning}
+\subsection{Why the residual formulation was adopted}
+Earlier project records reported that an initial hybrid ST-GNN achieved only 50.99\% accuracy on its earlier test setup, whereas the temporal CNN achieved 65.96\% and logistic regression 61.86\%. A laterality-aware predecessor improved to 59.08\% $\pm$ 2.04\% in five-fold development compared with 69.46\% $\pm$ 2.10\% for its temporal reference. The earlier record also described a paired sign-flip comparison over 91 subjects: the predecessor-minus-reference mean subject accuracy difference was $-10.48$ percentage points with an interval of [$-12.87,-8.12$] and $p=0.00002$. These historical outputs are taken from the supplied previous manuscript, not recomputed from the latest notebook. They are not used as a test of the final architecture.
+
+These negative observations provided the practical motivation for retaining a temporal backbone. The earlier ablation registry compared graph operators, anatomical and functional graphs, and optimization settings, but it is not a full component ablation of the new residual architecture. The previous manuscript also reported a different final evaluation (70.45\% ensemble accuracy); the new notebook reports 69.89\%. The notebook's historical 69.46\% benchmark corresponds to an earlier reference score and is not the strongest matched baseline. Because the earlier record and current run differ, we do not interpret a change across these historical numbers as a controlled model improvement. All primary comparisons in the following sections use the latest notebook outputs.
+
+\subsection{Latest tuning outcomes}
+The reference tuning split produces accuracy 71.57\%, macro-F1 0.7156 and ROC-AUC 0.7610 at epoch 16. The selected graph configuration reaches 72.80\% accuracy, macro-F1 0.7277 and ROC-AUC 0.7607 at epoch five. The two alternatives have lower accuracy (71.84\% and 71.57\%) despite similar AUCs. This shows a distinction between ranking quality and threshold-specific discrimination, and motivates reporting both measures. The selected graph tuning scale is 0.119294. The final refit's gain is different, as expected for a different training set and schedule.
+
+\begin{table}[!t]\caption{Development tuning candidates for the residual graph model. Config. 0 was selected.}\label{tab:tune}\centering\small
+\begin{tabular}{rrrrrr}\toprule ID & Epoch & Acc. (\%) & Macro-F1 & AUC & Scale \\\midrule
+0&5&72.80&0.7277&0.7607&0.1193\\
+1&3&71.84&0.7183&0.7619&0.0899\\
+2&2&71.57&0.7156&0.7614&0.0813\\\bottomrule\end{tabular}\end{table}
+
+\subsection{Learning curves and checkpoint selection}
+The saved tuning curves (provided in the supplementary figure archive) show that the temporal CNN continues improving on training data after validation has plateaued. The residual graph path begins from a trained temporal representation, making its training trajectory different from the reference trained from scratch. The validation curves show substantial variation across epochs, and training loss is not a sufficient criterion for choosing a checkpoint. In particular, confident errors may increase validation cross-entropy even when classification accuracy does not change much.
+
+Figure~\ref{fig:cvlearning} shows the mean accuracy curves and fold-level stability for the reference and residual model. Training and validation lines in the curve figures refer to the inner training/validation split used in each outer fold, not the outer held-out predictions. The bands represent epoch-wise standard deviations across the available fold histories; when early stopping occurs at different epochs, fewer histories contribute to later points. Hence apparent late-epoch stability cannot be interpreted as consistent evidence across all five folds. The fold-level accuracy plot, in contrast, reflects outer validation scores.
+\pairfig{c29_1.png}{c29_4.png}{Inner-fold accuracy learning dynamics (left) and outer-fold subject-grouped accuracy stability (right). Bands describe available inner-fold histories. The dotted historical benchmark is contextual.}{fig:cvlearning}
+
+\section{Latest Development Results}
+\subsection{Expanded five-fold model comparison}
+Table~\ref{tab:cv} reports mean and standard deviation for all nine neural architectures. The shallow power CNN is the strongest by all three displayed measures, with accuracy 74.61\% $\pm$ 1.77\%, macro-F1 0.7457 $\pm$ 0.0177 and ROC-AUC 0.8345 $\pm$ 0.0186. The next highest accuracy is 68.08\% for the multi-scale CNN. The residual graph model achieves 67.54\%, an improvement of 1.43 percentage points over the original reference's 66.10\%. Its accuracy standard deviation (1.25 percentage points) is lower than the reference's (2.00), suggesting less fold-to-fold variation in this one grouped run. A lower dispersion estimate across five folds is not itself a formal statistical test.
+
+\begin{table*}[!t]\caption{Latest five-fold subject-grouped neural model results (mean $\pm$ sample standard deviation). Accuracy is in percent; macro-F1 and ROC-AUC are proportions.}\label{tab:cv}\centering\small
+\begin{tabular}{lccc}\toprule Model & Accuracy (\%) & Macro-F1 & ROC-AUC \\\midrule
+\CVRows\bottomrule\end{tabular}\end{table*}
+
+The standalone GCN and GAT obtain 61.45\% and 60.44\%, respectively. Their results are consistent with the historical finding that a graph-dominant predictor based on compressed node features can lose informative signal structure. This does not demonstrate that all graph architectures are weak, because the node-feature pipeline, attention operator, training objective and graph topology are jointly changing. Likewise, the compact EEG CNN's lower mean accuracy despite its compact spatial design illustrates that parameter efficiency and discriminative accuracy are separate criteria.
+
+Figure~\ref{fig:addedcurves1} displays the training curves for the new architectures. The shallow power model shows a comparatively strong validation trajectory, whereas the deep, multi-scale and recurrent models show larger training--validation gaps. The standalone graph models also improve their training curves more than their validation curves. These patterns are descriptive evidence of generalization difficulty and support early checkpoint selection. We do not infer exact unreported epoch-specific values from the plots.
+\begin{figure*}[!t]\centering
+\includegraphics[width=.32\textwidth]{c35_1.png}\hfill\includegraphics[width=.32\textwidth]{c35_2.png}\hfill\includegraphics[width=.32\textwidth]{c35_3.png}\\[2pt]
+\includegraphics[width=.32\textwidth]{c35_4.png}\hfill\includegraphics[width=.32\textwidth]{c35_5.png}\hfill\includegraphics[width=.32\textwidth]{c35_6.png}\\[2pt]
+\includegraphics[width=.32\textwidth]{c35_7.png}
+\caption{Learning curves for all seven added neural models (left to right, top to bottom): compact EEG CNN, shallow power CNN, deep temporal CNN, multi-scale CNN, BiLSTM attention, electrode GCN and electrode GAT. Inner-fold train and validation accuracy are plotted with epoch-wise dispersion. Full-size individual plots accompany the source archive.}\label{fig:addedcurves1}\end{figure*}
+
+\subsection{Pooled OOF results and fusion search}
+For the three core predictors and their ensemble, the notebook also reports metrics computed across the concatenated OOF probabilities (Table~\ref{tab:oof}). The residual graph model improves pooled accuracy from 66.10\% to 67.53\%, whereas handcrafted logistic regression reaches 66.83\%. The ensemble's selected threshold and weighting produce 69.51\% accuracy and 0.6951 macro-F1, with ROC-AUC 0.7586. Pooled AUC includes comparisons across folds whose score distributions may differ. Both summaries are reported; the full OOF ROC and PR curves are supplied as supplementary figures.
+
+\begin{table*}[!t]\caption{Pooled development OOF evaluation of the core models and the selected fusion. These are development-selection metrics, not independent holdout scores.}\label{tab:oof}\centering\small
+\begin{tabular}{lrrrrrr}\toprule Model & Acc. (\%) & Bal. acc. (\%) & Macro-P & Macro-R & Macro-F1 & ROC-AUC \\\midrule
+Reference 1D-CNN&66.10&66.11&0.6614&0.6611&0.6609&0.7090\\
+Residual Graph Fusion&67.53&67.54&0.6754&0.6754&0.6753&0.7205\\
+Handcrafted LR&66.83&66.83&0.6684&0.6683&0.6682&0.7310\\
+GNN Fusion Ensemble&69.51&69.51&0.6953&0.6951&0.6951&0.7586\\\bottomrule\end{tabular}\end{table*}
+
+The chosen grid point scores 0.814540; the runner-up (0.30 graph, 0 reference, 0.70 LR; threshold 0.53) reaches 69.48\% OOF accuracy. Similar handcrafted-dominant mixtures and the absence of a graph-free ensemble control prevent isolation of the graph contribution.
+
+\section{Reserved-Subject Results}
+\subsection{Comparison on the identical 17 subjects}
+The final holdout contains 704 accepted trials from 17 participants. Table~\ref{tab:holdout} and Fig.~\ref{fig:holdout} show every neural model and the ensemble tested on these same reserved subjects. The standalone handcrafted classifier's probabilities are used in fusion, but the notebook does not print a separate standalone holdout metric row for it; we do not fabricate one. The shallow power CNN achieves 519 correct predictions (73.72\%), balanced accuracy 73.65\%, macro-F1 0.7364 and AUC 0.8268. Deep Temporal CNN is second by accuracy with 497 correct predictions (70.60\%). The proposed ensemble is third with 492 correct predictions (69.89\%), five fewer than the deep temporal CNN and 27 fewer than the shallow power CNN. The residual model correctly classifies 483 trials (68.61\%), and the reference correctly classifies 475 (67.47\%). Thus the residual model improves the reference by eight correct trials; adding the probability ensemble improves the reference by 17.
+
+\begin{table*}[!t]\caption{Complete latest reserved-subject results ($n=704$ trials, 17 participants). Acc. and balanced accuracy are percentages; P, R and F1 are macro-averaged proportions. Sorted by measured accuracy. Correct counts are derived from accuracy and the known test size.}\label{tab:holdout}\centering\small
+\begin{tabular}{lrrrrrrr}\toprule Model & Acc. (\%) & Bal. acc. (\%) & Macro-P & Macro-R & Macro-F1 & ROC-AUC & Correct \\\midrule
+\HoldoutRows\bottomrule\end{tabular}\end{table*}
+\fig{holdout_rank.pdf}{Updated all-model holdout ranking from the exact saved metric table. The axis begins at 50\% to display differences above the nominal binary-chance level. Green identifies the highest measured model; blue identifies the residual and fusion models.}{fig:holdout}
+
+The reference--ensemble gain is $17/704=2.4148$ percentage points, whereas the ensemble's deficit relative to the shallow power CNN is $27/704=3.8352$ points. The residual model's deficit relative to that same baseline is 36 trials, or 5.11 points. The latest notebook explicitly reports that neither proposed predictor exceeds all baselines. The 69.89\% ensemble accuracy is 0.43 points above the notebook's historical 69.46\% reference, but the historical score was derived under a different evaluation and is not sufficient evidence of superiority. The current same-holdout comparisons are the primary basis of our interpretation.
+
+\subsection{Class-specific error structure}
+The three confusion matrices in Fig.~\ref{fig:cm} are redrawn from exact saved notebook counts. The reference correctly identifies 261 of 358 left-fist trials and 214 of 346 right-fist trials. The residual network increases these counts to 263 and 220, respectively. The final ensemble keeps the same number of correctly decoded left-fist trials (263) and increases correctly decoded right-fist trials to 229. Its sensitivity for the right class is consequently 66.18\%, compared with 61.85\% for the reference. The left-fist recall changes from 72.91\% to 73.46\%. The ensemble improvement is therefore concentrated in the right-fist class at the chosen decision thresholds.
+\widefig{confusion_redrawn.pdf}{Latest confusion matrices for the reference CNN, residual graph model and fusion ensemble. Rows are true classes and columns predicted classes. Redrawn from saved counts to avoid the overlapping colorbar in the notebook plot.}{fig:cm}
+\begin{table}[!t]\caption{Class-level reserved evaluation of the proposed ensemble, as printed in the latest notebook.}\label{tab:class}\centering\small
+\begin{tabular}{lrrrr}\toprule Class & Precision & Recall & F1 & Support \\\midrule
+Left fist&0.6921&0.7346&0.7127&358\\
+Right fist&0.7068&0.6618&0.6836&346\\
+Macro avg.&0.6994&0.6982&0.6982&704\\
+Weighted avg.&0.6993&0.6989&0.6984&704\\\bottomrule\end{tabular}\end{table}
+
+The class asymmetry is cohort- and threshold-dependent and should not be interpreted as an intrinsic difference between hands.
+
+\subsection{Threshold-independent discrimination and calibration}
+The ensemble's ROC-AUC is 0.7495, higher than the reference's 0.7221 and residual model's 0.7181. The graph model thus improves threshold-specific accuracy but slightly lowers AUC relative to the reference on this holdout. This illustrates why accuracy alone cannot summarize predictive quality. The shallow power model and deep temporal model achieve AUCs of 0.8268 and 0.7635, respectively, so the ensemble is not the strongest ranking model either. Figure~\ref{fig:roc} presents the ROC and precision--recall curves for the three core models available in the notebook; the corresponding full curves for all additional architectures were not embedded in the supplied notebook outputs. Their scalar AUC values are reported in Table~\ref{tab:holdout}.
+\widefig{c45_2.png}{Reserved-subject ROC and precision--recall curves for the core neural models and fusion ensemble. The right-fist class is positive; PR area is plotted as trapezoidal area, not necessarily average precision.}{fig:roc}
+\widefig{c45_3.png}{Reserved-subject calibration and confidence plots for the reference and fusion. Calibration uses ten quantile bins; confidence is the maximum of the two class probabilities. No numerical ECE or Brier score was reported in the notebook.}{fig:cal}
+
+The ten-bin reliability plot and confidence histogram are descriptive; probability averaging is not formal calibration, and no Brier score or expected calibration error is available.
+
+\section{Subject-Level Robustness and Model Interpretation}
+\subsection{Heterogeneity across reserved participants}
+The subject-specific outcomes in Table~\ref{tab:subjects} show that the fusion advantage is not uniform. Nine of 17 subjects improve, four have identical accuracy and four decline. The largest positive change is subject 2 (+11.11 points); the largest decline is subject 56 ($-6.45$ points). The observed fusion accuracies range from 53.33\% to 100\%; the subject with perfect trial accuracy has only 27 accepted trials. Figure~\ref{fig:delta} shows the paired comparisons. These data are essential for BCI interpretation because a pooled mean can obscure participants whose predictions remain near chance.
+\begin{table}[!t]\caption{All reserved participants, with per-subject reference and fusion accuracies. Difference is in percentage points.}\label{tab:subjects}\centering\small
+\begin{tabular}{rrrrr}\toprule ID & Trials & Ref. (\%) & Fusion (\%) & $\Delta$ \\\midrule
+\SubjectRows\bottomrule\end{tabular}\end{table}
+\fig{subject_delta.pdf}{Paired subject-level accuracy differences, redrawn from the printed participant table. Positive bars favor fusion, negative bars favor reference, and zero indicates equal trial accuracy.}{fig:delta}
+
+\subsection{Subject-cluster bootstrap}
+Figure~\ref{fig:boot} presents the notebook's paired bootstrap distribution. The mean resampled accuracy gain is +2.44 percentage points and the percentile 95\% interval is [+0.27,+4.68]. The observed pooled difference is +2.41 points. The interval excludes zero for this comparison under the stated resampling procedure, providing evidence of a modest gain relative to the original reference in the reserved cohort. It does not establish superiority to the shallow power CNN, which was not included in the paired bootstrap. We also do not interpret the interval as a multiplicity-adjusted hypothesis test across all ten predictors.
+\fig{c47_2.png}{Paired subject-cluster bootstrap distribution (4,000 draws). The paired gain is for the proposed ensemble minus the reference CNN, not minus the strongest additional baseline.}{fig:boot}
+
+The interval conditions on 17 clusters and the trained models; it does not quantify uncertainty from training seeds or model selection.
+
+\subsection{Graph readout and interpretability}
+The graph readout assigns one normalized pooling weight to each electrode for a trial. The notebook averages these weights over the first eight batches of the final evaluation loader at most, using the final model in evaluation mode. The displayed top 20 channels are dominated by frontal and anterior sites, with AF7 (0.028357), Fp1 (0.026679), AF8 (0.025201), Fp2 (0.023261) and Fpz (0.023099) at the top. FC5 and FC6 also appear in the top 20. The uniform pooling reference is $1/64=0.015625$. The final learned graph residual scale is 0.149908. Figure~\ref{fig:importance} summarizes these readout weights.
+\fig{c49_1.png}{Top 16 electrode pooling weights of the residual graph model (the notebook also prints the top 20). These are mean learned readout coefficients for the sampled holdout batches, not source-localized brain activity or causal channel effects.}{fig:importance}
+
+The frontal prominence requires caution. Frontal signals may encode task-related activity, but they can also reflect ocular and facial-muscle artifacts, referencing effects and movement-correlated nuisance signals. A large pooling weight does not directly measure causal importance because the node embeddings have already undergone graph message passing and the correction is jointly dependent on temporal and laterality features. In addition, the final scalar gain does not reveal the magnitude of the correction logits relative to the temporal logits. Physiological interpretation would be strengthened by occlusion, channel permutation, artifact-aware reprocessing, lateralization-specific tests and comparison against established sensorimotor patterns. These are prospective analyses, not completed outcomes.
+
+\section{Discussion}
+\subsection{What the graph result actually establishes}
+The proposed residual model was designed to avoid forcing the temporal representation through a graph-only bottleneck. Its development gain over the matched reference and the corresponding holdout accuracy improvement suggest that relational correction is useful in this configuration. The probability ensemble gives an additional benefit, and the participant-cluster bootstrap supports a small paired advantage over the reference. However, the temporal branch is fine-tuned within the residual network and the ensemble retains both deep paths plus a large handcrafted contribution. Without matched no-graph residual heads, identity-edge controls and a reference-plus-handcrafted ensemble, we cannot attribute all improvement specifically to electrode connectivity.
+
+Graph-only controls receive compressed node features rather than waveforms, so their lower performance is not an isolated test of graph topology. A matched AGTCNet reproduction remains future work.
+
+\subsection{Why shallow power pooling is a strong alternative}
+The best-performing shallow CNN combines temporal and spatial filtering with a statistic that is well matched to a narrow-band motor signal. Explicit squaring removes the sign of oscillatory activity and produces energy-like values; temporal averaging reduces sensitivity to phase fluctuations and the logarithm compresses amplitude ranges. The model can retain coarse temporal variation through its eight pooling bins while requiring fewer parameters than the residual graph model. This is a plausible explanation for its strong performance in a band-limited execution setting, rather than a causal explanation demonstrated by ablation. The training result is consistent with the established use of power-sensitive representations in motor EEG \cite{r1,r3,r5}.
+
+The 66,914-parameter shallow model has about 15.7\% of the trainable parameters in the standalone residual network (425,766), an approximately 6.36-fold reduction. The reference also has more than twice the shallow model's parameters. Parameter count alone does not measure inference latency, memory consumption or power use, and the ensemble requires inference through multiple predictors. Nevertheless, the combination of higher measured accuracy and fewer parameters makes the shallow power model a practical candidate for future deployment-oriented testing. The compact EEG CNN is smaller still, but at 68.04\% holdout accuracy it illustrates the cost of aggressive parameter reduction under the present task.
+
+The shallow model ranks first in both development and holdout, while multi-scale and deep temporal models change ranks. These differences may reflect cohort and refit effects; no paired shallow-versus-fusion significance test is available.
+
+\subsection{Comparison to prior literature and practical relevance}
+The contribution is a controlled comparison, not a state-of-the-art claim. Recent graph and transformer studies motivate future matched comparisons rather than rankings across incompatible protocols \cite{zeng,qamar}.
+
+Offline binary accuracy does not establish assistive-device reliability; rest-state rejection, latency, drift, calibration and prospective validation are still required.
+
+\subsection{Limitations and validity threats}
+Several limitations govern interpretation. First, the task is binary executed fist movement, not the four-class imagery task originally proposed. Movement-related artifacts or sensory feedback may contribute to discrimination. Second, the fixed graph contains anatomical and homologous links only; functional, hybrid, random and identity graph ablations are not implemented for the final model. Third, the development tuning split precedes outer-fold assessment and fusion weights are optimized on OOF outputs. Thus development results are informative for comparison but not fully nested estimates. The latest holdout is subject-disjoint within the executed pipeline, but prior project iterations may have used overlapping participants or an identical reserve seed. A previously unseen, preregistered external cohort has not been established.
+
+Fourth, the experiment reports one saved execution with five development folds and one reserved split rather than repeated outer random seeds. The bootstrap only compares the reference and fusion, not all models. The full individual predictions, original exported CSVs, model checkpoints and EEG cache are not attached to this manuscript package. The values and plots come from the executed notebook output and have not been independently reproduced by training in this manuscript revision. Fifth, exact duplicate detection does not address near-duplicate signal segments or all recording-level artifacts. The reported absence of nonfinite values is not equivalent to a full artifact audit. The final graph importance is a descriptive weight, not neurophysiological validation.
+
+Finally, the architecture comparison uses common partitions and a broadly comparable training policy but not identical model capacity, input representation or search space. The handcrafted regularization parameter comes from the existing pipeline; the residual network also benefits from warm-starting, while the shallow model has an inductive bias particularly suitable for the filtered input. This makes the experiment a fair comparison of implemented model families on a common task, not an isolation of one mechanism under all possible controls. The strongest baseline should therefore guide the next phase of the project rather than be retrospectively excluded.
+
+\subsection{Future experiments}
+A useful next study would preregister a held-out participant cohort and use fully nested tuning for all models, including fusion weights. Repeated grouped cross-validation would estimate sensitivity to the partition and training initialization. Matched controls should include the reference plus handcrafted predictor without graph correction, a temporal residual head with equal capacity, fixed graph versus identity/random/functional graphs, and a shallow-power-plus-graph residual network. Trial-level predictions for every model should be retained for paired subject-bootstrap comparisons against the strongest baseline. Model calibration, balanced class errors and artifact sensitivity should be measured directly. Finally, testing on genuine imagery runs 4, 8 and 12, followed by the appropriate both-fist/both-feet imagery runs, would determine whether the observed execution findings generalize to the original four-class research question.
+
+\section{Conclusion}
+This study evaluates subject-independent binary motor execution decoding using 64-channel EEG from 108 participants. The proposed residual graph network improves the original temporal CNN in grouped development and on the reserved holdout, and a fixed three-branch ensemble achieves 69.89\% holdout accuracy, macro-F1 0.6982 and ROC-AUC 0.7495. The paired cluster-bootstrap interval for the ensemble's improvement over the reference is [0.27, 4.68] percentage points. The most important result of the expanded evaluation, however, is that the shallow log-power CNN achieves 73.72\% holdout accuracy and 74.61\% mean development accuracy. It is the best measured model and is substantially smaller than the residual network. This finding emphasizes the importance of evaluating graph-based contributions against physiologically motivated temporal and spectral baselines under a common protocol. Further work should isolate graph effects through matched ablations and assess generalization on a genuinely new cohort before making claims about robust imagery decoding or practical BCI deployment.
+
+\section*{Data and Code Availability}
+EEGMMIDB is publicly available at \url{https://physionet.org/content/eegmmidb/1.0.0/} (DOI: 10.13026/C28G6P). No new participant data were collected for this study. The accompanying executed notebook records preprocessing, model definitions, grouped evaluation and output generation. The manuscript source package contains the notebook, reproduced numerical summary tables and figure assets. Raw EDF files, generated caches and trained checkpoints are not included. Re-running the notebook requires access to EEGMMIDB or a compatible exported cache and a suitable Python/PyTorch environment with sufficient compute resources. Reported results are the notebook's saved outputs; the manuscript build does not retrain the models.
+\section*{Ethics and Declarations}
+This is a secondary computational analysis of a public EEG dataset; no new participant contact or data collection occurred. Institutional ethics requirements, funding, competing interests and author contributions require author confirmation before submission.
+\section*{Acknowledgment and AI Use Disclosure}
+OpenAI ChatGPT was used to assist with manuscript restructuring, editing and drafting, mathematical typesetting, synthesis of the supplied literature review, extraction and reformatting of saved notebook figures and metrics, and LaTeX package preparation. The reported experimental measurements were taken from the supplied executed notebook and were not generated by the writing assistant. The authors are responsible for checking the final manuscript, references and experimental reproducibility prior to submission.
+\input{references}
+\section*{Author Biographies}
+\textbf{Asfar Hossain Sitab} is affiliated with the Department of Computer Science and Engineering, East West University, Dhaka, Bangladesh. The present project concerns machine learning for EEG-based motor decoding.\par\medskip
+\textbf{Parmita Hossain Simia} is affiliated with the Department of Computer Science and Engineering, East West University, Dhaka, Bangladesh. The present project concerns graph learning and EEG signal classification.\par
+\end{document}

@@ -1,0 +1,5 @@
+model,accuracy,balanced_accuracy,precision_macro,recall_macro,f1_macro,roc_auc
+Reference 1D-CNN,0.66103,0.661076,0.661376,0.661076,0.660887,0.708992
+Proposed Residual Graph Fusion,0.675338,0.675356,0.675404,0.675356,0.675321,0.720468
+Handcrafted LR,0.668314,0.668286,0.668414,0.668286,0.668241,0.731049
+Proposed GNN Fusion Ensemble,0.695109,0.69514,0.695305,0.69514,0.695053,0.758635

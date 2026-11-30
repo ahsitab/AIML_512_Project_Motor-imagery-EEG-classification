@@ -1,0 +1,4 @@
+model,true_left_pred_left,true_left_pred_right,true_right_pred_left,true_right_pred_right
+Reference,261,97,132,214
+Residual,263,95,126,220
+Fusion,263,95,117,229
