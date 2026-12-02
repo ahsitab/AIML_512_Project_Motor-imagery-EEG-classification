@@ -1,0 +1,16 @@
+Final layout and build validation
+- Final PDF: 16 pages, two-column IEEEtran journal-style layout.
+- Removed the former Figure 9 ROC/PR graphic; ROC-AUC and PR-AUC numerical results remain.
+- Merged the former Table V five-fold development results and Table VI reserved-subject results into one combined Table V.
+- The combined table places development mean ± standard deviation and holdout metrics side by side for direct comparison.
+- Traditional ML, graph, Transformer-related, and proposed SPGT accuracy charts are preserved as four panels in one composite figure.
+- Float placement and spacing were revised to reduce sparse pages and improve page-to-page flow.
+- Methodology and SPGT architecture figures remain embedded.
+- Appendices remain limited to A, B, and C.
+- Three pdflatex passes completed successfully.
+- No unresolved references or missing graphics.
+- No overfull horizontal boxes detected in the final LaTeX log.
+- The ZIP archive is checked for integrity after packaging.
+
+Research caveat
+The updated notebook's saved execution outputs report full EEG model results, while its final markdown validation note states that only a reduced synthetic run was validated. This provenance conflict remains disclosed in the manuscript and must be resolved with a clean Restart & Run All before external submission. The 17-participant holdout was previously inspected in an earlier project iteration and is retrospective.
