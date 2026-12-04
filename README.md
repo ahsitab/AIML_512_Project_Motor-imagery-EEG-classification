@@ -4,7 +4,9 @@
 
 - **Authors:** Asfar Hossain Sitab (`2026-2-74-008`) & Parmita Hossain Simia (`2026-2-74-009`)
 - **Affiliation:** Department of Computer Science and Engineering, East West University, Dhaka, Bangladesh
-- **Kaggle Notebook:** [AIML-512 Project on Kaggle](https://www.kaggle.com/code/asfarhossainsitab/aiml-512-project)
+- **Kaggle Notebooks:**
+  - **Updated (SPGT Robust):** [EEG SPGT Robust Updated on Kaggle](https://www.kaggle.com/code/asfarhossainsitab/eeg-spgt-robust-updated)
+  - **Previous (Residual Graph Fusion):** [AIML-512 Project on Kaggle](https://www.kaggle.com/code/asfarhossainsitab/aiml-512-project)
 - **GitHub Repository:** [ahsitab/AIML_512_Project_Motor-imagery-EEG-classification](https://github.com/ahsitab/AIML_512_Project_Motor-imagery-EEG-classification)
 - **Expanded IEEE Access Report (PDF):** [EEG_Motor_Execution_Expanded_IEEE_Access_Report.pdf](EEG_Motor_Execution_Expanded_IEEE_Access_Report.pdf)
 - **LaTeX Source & Assets:** [`latex_source/`](latex_source/) (including [main.pdf](latex_source/main.pdf) and [main.tex](latex_source/main.tex))
